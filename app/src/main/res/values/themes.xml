@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.BibiCam" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/bibi_accent</item>
+        <item name="colorOnPrimary">#080A0D</item>
+        <item name="colorPrimaryContainer">@color/bibi_accent_soft</item>
+        <item name="colorOnPrimaryContainer">@color/bibi_accent</item>
+        <item name="colorSecondary">@color/bibi_accent</item>
+        <item name="colorOnSecondary">#080A0D</item>
+        <item name="colorSecondaryContainer">@color/bibi_surface_elevated</item>
+        <item name="colorOnSecondaryContainer">@color/bibi_text_primary</item>
+        <item name="colorSurface">@color/bibi_surface_card</item>
+        <item name="colorSurfaceContainer">@color/bibi_surface_card</item>
+        <item name="colorSurfaceVariant">@color/bibi_track_off</item>
+        <item name="colorOnSurfaceVariant">@color/bibi_text_secondary</item>
+        <item name="colorOutline">@color/bibi_border</item>
+        <item name="colorOutlineVariant">@color/bibi_divider</item>
+        <item name="switchStyle">@style/Widget.BibiCam.Switch</item>
+        <item name="android:windowBackground">@color/bibi_true_black</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@color/bibi_chrome</item>
+    </style>
+
+    <!-- Custom amber/obsidian switch (disables default Material 3 purple track) -->
+    <style name="Widget.BibiCam.Switch" parent="Widget.MaterialComponents.CompoundButton.Switch">
+        <item name="useMaterialThemeColors">false</item>
+        <item name="thumbTint">@color/switch_thumb_tint</item>
+        <item name="trackTint">@color/switch_track_tint</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:minWidth">52dp</item>
+        <item name="android:showText">false</item>
+        <item name="switchMinWidth">46dp</item>
+    </style>
+
+    <!-- Flagship segmented control option inside RadioGroup -->
+    <style name="Widget.BibiCam.SegmentRadio" parent="Widget.AppCompat.CompoundButton.RadioButton">
+        <item name="android:button">@null</item>
+        <item name="android:background">@drawable/selector_segment_item</item>
+        <item name="android:textColor">@color/segment_text_color</item>
+        <item name="android:gravity">center</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">12.5sp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:paddingStart">6dp</item>
+        <item name="android:paddingEnd">6dp</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+
+    <!-- Crisp optical SeekBar -->
+    <style name="Widget.BibiCam.SeekBar" parent="Widget.AppCompat.SeekBar">
+        <item name="android:progressDrawable">@drawable/bg_seekbar_track</item>
+        <item name="android:thumb">@drawable/bg_seekbar_thumb</item>
+        <item name="android:splitTrack">false</item>
+        <item name="android:minHeight">24dp</item>
+        <item name="android:maxHeight">24dp</item>
+        <item name="android:paddingStart">10dp</item>
+        <item name="android:paddingEnd">10dp</item>
+        <item name="android:thumbOffset">8dp</item>
+    </style>
+
+    <!-- Subtle uppercase section kicker for Settings -->
+    <style name="Widget.BibiCam.SettingsSectionLabel" parent="">
+        <item name="android:layout_marginStart">6dp</item>
+        <item name="android:layout_marginBottom">8dp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0.10</item>
+        <item name="android:textColor">@color/bibi_accent</item>
+        <item name="android:textSize">10.5sp</item>
+    </style>
+
+    <style name="ShapeAppearance.BibiCam.Dialog" parent="ShapeAppearance.Material3.Corner.ExtraLarge">
+        <item name="cornerSize">20dp</item>
+    </style>
+
+    <style name="ThemeOverlay.BibiCam.AlertDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="colorSurface">@color/bibi_surface_card</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearance.BibiCam.Dialog</item>
+        <item name="android:background">@color/bibi_surface_card</item>
+    </style>
+
+    <style name="ThemeOverlay.BibiCam.FullDialog" parent="Theme.Material3.Dark.Dialog">
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:windowBackground">@color/bibi_bg</item>
+        <item name="android:statusBarColor">@color/bibi_chrome</item>
+        <item name="android:navigationBarColor">@color/bibi_bg</item>
+    </style>
+</resources>

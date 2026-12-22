@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BibiCam</string>
+    <string name="delete_photo_title">Hapus foto ini?</string>
+    <string name="delete_photo_message">Foto akan dihapus permanen dan tidak bisa dikembalikan.</string>
+    <string name="delete_video_title">Hapus video ini?</string>
+    <string name="delete_video_message">Video akan dihapus permanen dan tidak bisa dikembalikan.</string>
+    <string name="action_delete">Hapus</string>
+    <string name="action_cancel">Batal</string>
+    <string name="slider_intensity">Intensitas</string>
+    <string name="ff_orient_auto_cw">Otomatis</string>
+    <string name="ff_orient_auto_ccw">Otomatis (arah sebaliknya)</string>
+    <string name="ff_orient_none">Tanpa putar</string>
+    <string name="ff_orient_180">Putar 180°</string>
+    <string name="ff_mode_color_only">Warna saja</string>
+    <string name="ff_mode_color_luma">Warna + kecerahan</string>
+    <string name="ff_auto_clean">Bersihkan Warna Otomatis</string>
+    <string name="preset_delete_all_title">Hapus semua preset impor?</string>
+    <string name="preset_delete_all_msg">Seluruh preset .xmp dan .cube yang telah diimpor akan dihapus permanen.</string>
+    <!-- Preset Groups -->
+    <string name="preset_group_basic">Dasar</string>
+    <string name="preset_group_cinematic">Sinematik</string>
+    <string name="preset_group_film">Film &amp; retro</string>
+    <string name="preset_group_bw">Hitam putih</string>
+    <!-- Dasar -->
+    <string name="preset_natural">Natural</string>
+    <string name="preset_warm">Hangat</string>
+    <string name="preset_cool">Dingin</string>
+    <string name="preset_bright">Cerah</string>
+    <string name="preset_soft">Lembut</string>
+    <string name="preset_vivid">Vivid</string>
+    <string name="preset_pastel">Pastel</string>
+    <string name="preset_high_key">High key</string>
+    <string name="preset_low_key">Low key</string>
+    <!-- Sinematik -->
+    <string name="preset_cinematic">Sinematik</string>
+    <string name="preset_teal_orange">Teal &amp; orange</string>
+    <string name="preset_moody">Moody</string>
+    <string name="preset_dramatic">Dramatis</string>
+    <string name="preset_golden_hour">Golden hour</string>
+    <string name="preset_dusk">Senja</string>
+    <string name="preset_matte">Matte</string>
+    <!-- Film & retro -->
+    <string name="preset_film">Film</string>
+    <string name="preset_kodak">Kodak</string>
+    <string name="preset_fuji">Fuji</string>
+    <string name="preset_polaroid">Polaroid</string>
+    <string name="preset_vintage">Vintage</string>
+    <string name="preset_cross_process">Cross process</string>
+    <string name="preset_fresh_green">Hijau segar</string>
+    <!-- Hitam putih -->
+    <string name="preset_bw">Hitam putih</string>
+    <string name="preset_mono_contrast">Mono kontras</string>
+    <string name="preset_noir">Noir</string>
+    <string name="preset_mono_soft">Mono lembut</string>
+    <string name="preset_selenium">Selenium</string>
+    <string name="preset_sepia">Sepia</string>
+    <string name="preset_cyanotype">Cyanotype</string>
+</resources>
