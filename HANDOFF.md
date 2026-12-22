@@ -1,12 +1,12 @@
-# HANDOFF.md — BibiCam (Android Camera2 App)
+# HANDOFF.md — GFlat Project (Android Camera2 App)
 
-Dokumen serah-terima teknis ini merangkum status terbaru project **BibiCam** (`giencore/gflat`) agar sinkronisasi ke GitHub dan pengembangan lanjutan (di Android Studio atau sesi AI coding baru) dapat langsung dilanjutkan tanpa kehilangan konteks.
+Dokumen serah-terima teknis ini merangkum status terbaru project **GFlat Project** (`giencore/gflat`, sebelumnya bernama **BibiCam**) agar sinkronisasi ke GitHub dan pengembangan lanjutan (di Android Studio atau sesi AI coding baru) dapat langsung dilanjutkan tanpa kehilangan konteks.
 
 ---
 
 ## 1. Status Project Saat Ini
 
-- **Nama Aplikasi**: BibiCam
+- **Nama Aplikasi**: GFlat Project
 - **Status Build**: Sukses (`assembleDebug` terverifikasi dengan `compile_applet`)
 - **Arsitektur**: Single-Activity (`MainActivity`) dengan `Fragment` overlay (`CameraFragment` di dasar back stack, `ViewerFragment` & `SettingsFragment` di atasnya) + UI live view berbasis **Jetpack Compose Material 3** (`OneUiCameraScreen.kt`) yang terhubung ke mesin **Camera2 + OpenGL ES 3.0**.
 - **Output APK Debug**: `app/build/outputs/apk/debug/app-debug.apk`

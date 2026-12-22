@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">BibiCam</string>
+    <string name="app_name">GFlat Project</string>
     <string name="delete_photo_title">Hapus foto ini?</string>
     <string name="delete_photo_message">Foto akan dihapus permanen dan tidak bisa dikembalikan.</string>
     <string name="delete_video_title">Hapus video ini?</string>

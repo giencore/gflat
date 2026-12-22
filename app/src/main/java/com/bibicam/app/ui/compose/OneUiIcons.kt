@@ -671,4 +671,33 @@ object OneUiIcons {
             }
         }
     }
+
+    val BokehIcon: ImageVector by lazy {
+        strokeIcon("OneUiBokeh") {
+            // Lingkaran besar kiri-bawah
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.6f
+            ) {
+                moveTo(9.2f, 9.0f)
+                arcTo(5.2f, 5.2f, 0f, true, true, 9.19f, 9.0f)
+                close()
+            }
+            // Lingkaran sedang kanan-atas
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.45f
+            ) {
+                moveTo(15.6f, 4.4f)
+                arcTo(3.6f, 3.6f, 0f, true, true, 15.59f, 4.4f)
+                close()
+            }
+            // Lingkaran kecil kanan-bawah (filled highlight)
+            path(fill = SolidColor(Color.White)) {
+                moveTo(17.8f, 14.3f)
+                arcTo(2.0f, 2.0f, 0f, true, true, 17.79f, 14.3f)
+                close()
+            }
+        }
+    }
 }

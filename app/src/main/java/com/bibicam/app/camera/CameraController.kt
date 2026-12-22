@@ -29,6 +29,7 @@ import android.os.HandlerThread
 import android.util.Range
 import android.util.Size
 import android.view.Surface
+import com.bibicam.app.processing.BokehConfig
 import com.bibicam.app.processing.FlatFieldProcessor
 import com.bibicam.app.processing.FlatFieldProfile
 import com.bibicam.app.processing.FlatFieldRepository
@@ -148,6 +149,8 @@ class CameraController(
     var displayRotationDegrees: Int = 0
     var proState: ProState = ProState()
     var flatFieldEnabled: Boolean = true
+    @Volatile
+    var bokehConfig: BokehConfig = BokehConfig()
     @Volatile
     var nightModeEnabled: Boolean = false
     @Volatile
@@ -1307,7 +1310,8 @@ class CameraController(
             try {
                 val totalStartMs = android.os.SystemClock.elapsedRealtime()
                 var processedOk = true
-                val didProcessPixels = cropToSquare || profile != null || dnActive
+                val activeBokeh = bokehConfig.takeIf { it.isActive }
+                val didProcessPixels = cropToSquare || profile != null || dnActive || activeBokeh != null
 
                 val finalBytes = try {
                     FlatFieldProcessor.processJpegSinglePass(
@@ -1319,6 +1323,7 @@ class CameraController(
                         extraIso = isoVal,
                         extraExposureNs = expNsVal,
                         flatFieldApplied = profile != null,
+                        bokehConfig = activeBokeh,
                         timings = timings
                     )
                 } catch (_: OutOfMemoryError) {
@@ -1349,11 +1354,13 @@ class CameraController(
                 mediaRepo.completePendingPhoto(tempKey)
 
                 if (savedUri != null) {
+                    val tags = mutableListOf<String>()
+                    if (profile != null) tags.add("Flat Field")
+                    if (dnActive) tags.add("Denoise")
+                    if (activeBokeh != null) tags.add("Bokeh ${activeBokeh.style.label}")
                     val msg = when {
                         !processedOk -> "Tersimpan (mode hemat memori)"
-                        profile != null && dnActive -> "Tersimpan (Flat Field + Denoise)"
-                        profile != null -> "Tersimpan (Flat Field aktif)"
-                        dnActive -> "Tersimpan (Denoise aktif)"
+                        tags.isNotEmpty() -> "Tersimpan (${tags.joinToString(" + ")})"
                         else -> "Tersimpan"
                     }
                     listener.onMediaSaved(savedUri, isVideo = false, message = msg)

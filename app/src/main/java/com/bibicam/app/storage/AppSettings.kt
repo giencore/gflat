@@ -191,4 +191,17 @@ class AppSettings(context: Context) {
     var albumName: String
         get() = prefs.getString("album_name", "BibiCam") ?: "BibiCam"
         set(v) = prefs.edit().putString("album_name", v.ifBlank { "BibiCam" }).apply()
+
+    // Bokeh optik real-time (GPU OpenGL ES 3.0 + JPEG)
+    var bokehStyle: String
+        get() = prefs.getString("bokeh_style", "OFF") ?: "OFF"
+        set(v) = prefs.edit().putString("bokeh_style", v).apply()
+
+    var bokehIntensity: Float
+        get() = prefs.getFloat("bokeh_intensity", 0.65f).coerceIn(0f, 1f)
+        set(v) = prefs.edit().putFloat("bokeh_intensity", v.coerceIn(0f, 1f)).apply()
+
+    var bokehFocusRadius: Float
+        get() = prefs.getFloat("bokeh_focus_radius", 0.28f).coerceIn(0.12f, 0.55f)
+        set(v) = prefs.edit().putFloat("bokeh_focus_radius", v.coerceIn(0.12f, 0.55f)).apply()
 }

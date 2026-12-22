@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "BibiCam"
+rootProject.name = "GFlat Project"
 include(":app")

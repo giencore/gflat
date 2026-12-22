@@ -1,3 +1,5 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -77,3 +79,26 @@ dependencies {
     implementation("androidx.compose.material:material-icons-core")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
+
+// Auto-restore debug.keystore on fresh GitHub clones (e.g. local Android Studio) without altering signingConfigs.
+tasks.matching { it.name == "validateSigningDebug" }.configureEach {
+    val keystoreFile = rootProject.file("debug.keystore")
+    val keystoreB64File = rootProject.file("debug.keystore.base64")
+    val userDefaultKeystore = file("${System.getProperty("user.home")}/.android/debug.keystore")
+    doFirst {
+        if (!keystoreFile.exists()) {
+            when {
+                keystoreB64File.exists() -> {
+                    val cleaned = keystoreB64File.readText().replace(Regex("\\s+"), "")
+                    keystoreFile.writeBytes(Base64.getDecoder().decode(cleaned))
+                    logger.lifecycle("Restored debug.keystore from debug.keystore.base64")
+                }
+                userDefaultKeystore.exists() -> {
+                    userDefaultKeystore.copyTo(keystoreFile, overwrite = false)
+                    logger.lifecycle("Copied default Android debug.keystore to ${keystoreFile.absolutePath}")
+                }
+            }
+        }
+    }
+}
+

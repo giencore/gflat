@@ -1,4 +1,4 @@
-# BibiCam — Native Android Camera2 App (Kotlin)
+# GFlat Project — Native Android Camera2 App (Kotlin)
 
 Aplikasi kamera Android native berbasis **Kotlin + Camera2 API + Jetpack Compose + OpenGL ES 3.0** (`minSdk 26`, `targetSdk 36`, `compileSdk 36`) yang dirancang ringan, cepat, mulus saat rotasi, serta dilengkapi **Flat Field Calibration** untuk mengatasi vignetting dan color cast tengah pada kamera direct sensor.
 

@@ -46,6 +46,8 @@ import com.bibicam.app.camera.CameraMode
 import com.bibicam.app.camera.FlashMode
 import com.bibicam.app.camera.OrientationHelper
 import com.bibicam.app.camera.ProCapabilities
+import com.bibicam.app.processing.BokehConfig
+import com.bibicam.app.processing.BokehStyle
 import com.bibicam.app.processing.FlatFieldProfile
 import com.bibicam.app.processing.FocusPeakingGlView
 import com.bibicam.app.ui.compose.CameraScreen
@@ -133,6 +135,11 @@ class CameraFragment : Fragment(), CameraControllerListener, FlatFieldDialogFrag
         )
         controller.currentFlash = FlashMode.OFF
         controller.flatFieldEnabled = app.settings.flatFieldEnabled
+        controller.bokehConfig = BokehConfig(
+            style = BokehStyle.fromStored(app.settings.bokehStyle),
+            intensity = app.settings.bokehIntensity,
+            focusRadius = app.settings.bokehFocusRadius
+        )
         controller.proState = controller.proState.copy(saveRawDng = app.settings.saveRawDng)
         controller.displayRotationDegrees = OrientationHelper.surfaceRotationToDegrees(getDisplayRotation())
 
@@ -163,6 +170,7 @@ class CameraFragment : Fragment(), CameraControllerListener, FlatFieldDialogFrag
                                             colorArgb = app.settings.focusPeakingColorArgb,
                                             level = app.settings.focusPeakingLevelInt
                                         )
+                                        view.updateBokehParams(controller.bokehConfig)
                                     }
                                     val ivFreeze = ImageView(ctx).also { img ->
                                         freezeFrameView = img
@@ -193,6 +201,15 @@ class CameraFragment : Fragment(), CameraControllerListener, FlatFieldDialogFrag
                                     opacity = state.focusPeakingEffectiveOpacity,
                                     colorArgb = app.settings.focusPeakingColorArgb,
                                     level = app.settings.focusPeakingLevelInt
+                                )
+                                glView.updateBokehParams(
+                                    BokehConfig(
+                                        style = BokehStyle.fromStored(state.bokehStyle),
+                                        intensity = state.bokehIntensity,
+                                        focusRadius = state.bokehFocusRadius,
+                                        focusX = state.bokehFocusX,
+                                        focusY = state.bokehFocusY
+                                    )
                                 )
                                 glView.updatePreviewGeometry(
                                     bufferWidth = controller.previewSize.width,
@@ -306,7 +323,10 @@ class CameraFragment : Fragment(), CameraControllerListener, FlatFieldDialogFrag
                 isFocusPeakingEnabled = app.settings.focusPeakingEnabled,
                 focusPeakingColor = app.settings.focusPeakingColorName,
                 focusPeakingLevel = app.settings.focusPeakingLevel,
-                focusPeakingManualOnly = app.settings.focusPeakingManualOnly
+                focusPeakingManualOnly = app.settings.focusPeakingManualOnly,
+                bokehStyle = app.settings.bokehStyle,
+                bokehIntensity = app.settings.bokehIntensity,
+                bokehFocusRadius = app.settings.bokehFocusRadius
             )
         }
     }
@@ -342,6 +362,7 @@ class CameraFragment : Fragment(), CameraControllerListener, FlatFieldDialogFrag
                         isRatioSelectorOpen = false,
                         isTimerSelectorOpen = false,
                         isVideoQualityOpen = false,
+                        isBokehPanelOpen = false,
                         isAeAfLocked = false,
                         tapFocusPoint = null,
                         isZoomAnimating = false,
@@ -409,6 +430,7 @@ class CameraFragment : Fragment(), CameraControllerListener, FlatFieldDialogFrag
                         isRatioSelectorOpen = false,
                         isTimerSelectorOpen = false,
                         isVideoQualityOpen = false,
+                        isBokehPanelOpen = if (!open) false else it.isBokehPanelOpen,
                         quickSettingsInteractionTick = if (open) it.quickSettingsInteractionTick + 1L else it.quickSettingsInteractionTick
                     )
                 }
@@ -538,10 +560,15 @@ class CameraFragment : Fragment(), CameraControllerListener, FlatFieldDialogFrag
             },
             onTapFocus = { xFraction, yFraction ->
                 focusTokenSeq++
+                val nextBokeh = controller.bokehConfig.copy(focusX = xFraction, focusY = yFraction)
+                controller.bokehConfig = nextBokeh
+                glPreviewView?.updateBokehParams(nextBokeh)
                 uiState.update {
                     it.copy(
                         isAeAfLocked = false,
-                        tapFocusPoint = TapFocusPoint(xFraction, yFraction, focusTokenSeq, isLocked = false)
+                        tapFocusPoint = TapFocusPoint(xFraction, yFraction, focusTokenSeq, isLocked = false),
+                        bokehFocusX = xFraction,
+                        bokehFocusY = yFraction
                     )
                 }
                 controller.triggerTapFocusAndExpose(xFraction, yFraction)
@@ -715,6 +742,74 @@ class CameraFragment : Fragment(), CameraControllerListener, FlatFieldDialogFrag
             },
             onToggleFocusTracking = {
                 uiState.update { it.copy(isFocusTrackingEnabled = !it.isFocusTrackingEnabled) }
+            },
+            onToggleBokehPanel = { open ->
+                uiState.update {
+                    it.copy(
+                        isBokehPanelOpen = open,
+                        isFocusPeakingPanelOpen = if (open) false else it.isFocusPeakingPanelOpen,
+                        isRatioSelectorOpen = false,
+                        isTimerSelectorOpen = false,
+                        isVideoQualityOpen = false,
+                        quickSettingsInteractionTick = if (open) it.quickSettingsInteractionTick + 1L else it.quickSettingsInteractionTick
+                    )
+                }
+            },
+            onBokehStyleSelected = { styleName ->
+                val style = BokehStyle.fromStored(styleName)
+                app.settings.bokehStyle = style.name
+                val nextBokeh = controller.bokehConfig.copy(style = style)
+                controller.bokehConfig = nextBokeh
+                glPreviewView?.updateBokehParams(nextBokeh)
+                uiState.update {
+                    it.copy(
+                        bokehStyle = style.name,
+                        quickSettingsInteractionTick = it.quickSettingsInteractionTick + 1L
+                    )
+                }
+                Toast.makeText(
+                    requireContext(),
+                    if (style.isActive) "Bokeh: ${style.label}" else "Bokeh nonaktif",
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
+            onBokehIntensityChange = { value ->
+                val clamped = value.coerceIn(0.05f, 1f)
+                app.settings.bokehIntensity = clamped
+                val nextBokeh = controller.bokehConfig.copy(intensity = clamped)
+                controller.bokehConfig = nextBokeh
+                glPreviewView?.updateBokehParams(nextBokeh)
+                uiState.update {
+                    it.copy(
+                        bokehIntensity = clamped,
+                        quickSettingsInteractionTick = it.quickSettingsInteractionTick + 1L
+                    )
+                }
+            },
+            onBokehFocusRadiusChange = { value ->
+                val clamped = value.coerceIn(0.12f, 0.52f)
+                app.settings.bokehFocusRadius = clamped
+                val nextBokeh = controller.bokehConfig.copy(focusRadius = clamped)
+                controller.bokehConfig = nextBokeh
+                glPreviewView?.updateBokehParams(nextBokeh)
+                uiState.update {
+                    it.copy(
+                        bokehFocusRadius = clamped,
+                        quickSettingsInteractionTick = it.quickSettingsInteractionTick + 1L
+                    )
+                }
+            },
+            onBokehCenterReset = {
+                val nextBokeh = controller.bokehConfig.copy(focusX = 0.5f, focusY = 0.5f)
+                controller.bokehConfig = nextBokeh
+                glPreviewView?.updateBokehParams(nextBokeh)
+                uiState.update {
+                    it.copy(
+                        bokehFocusX = 0.5f,
+                        bokehFocusY = 0.5f,
+                        quickSettingsInteractionTick = it.quickSettingsInteractionTick + 1L
+                    )
+                }
             },
             onToggleNightMode = {
                 val next = !uiState.value.isNightModeActive

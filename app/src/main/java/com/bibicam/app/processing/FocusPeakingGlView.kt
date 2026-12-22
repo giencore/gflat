@@ -73,6 +73,7 @@ class FocusPeakingGlView @JvmOverloads constructor(
     private var edgeProg = 0
     private var temporalProg = 0
     private var compositeProg = 0
+    private var bokehProg = 0
 
     // Uniform locations (passthrough)
     private var ptCamTexLoc = -1
@@ -102,6 +103,21 @@ class FocusPeakingGlView @JvmOverloads constructor(
     private var cpCamUvMatLoc = -1
     private var cpPeakColorLoc = -1
     private var cpPeakOpacityLoc = -1
+
+    // Uniform locations (bokeh + optional peaking)
+    private var bkCamTexLoc = -1
+    private var bkGainTexLoc = -1
+    private var bkPeakTexLoc = -1
+    private var bkApplyGainLoc = -1
+    private var bkCamUvMatLoc = -1
+    private var bkPeakColorLoc = -1
+    private var bkPeakOpacityLoc = -1
+    private var bkStyleLoc = -1
+    private var bkIntensityLoc = -1
+    private var bkRadiusLoc = -1
+    private var bkCenterLoc = -1
+    private var bkAspectLoc = -1
+    private var bkTexelStepLoc = -1
 
     // Offscreen FBOs (Edge + 2 Ping-Pong Temporal)
     private var fboWidth = 0
@@ -146,6 +162,18 @@ class FocusPeakingGlView @JvmOverloads constructor(
     private var framePending = false
     @Volatile
     private var hasReceivedCameraFrame = false
+
+    // Live optical bokeh parameters (thread-safe)
+    @Volatile
+    private var bokehStyleId = 0
+    @Volatile
+    private var bokehIntensity = 0.65f
+    @Volatile
+    private var bokehFocusRadius = 0.28f
+    @Volatile
+    private var bokehFocusX = 0.5f
+    @Volatile
+    private var bokehFocusY = 0.5f
 
     private val stMatrix = FloatArray(16)
     private val cropMatrix = FloatArray(16)
@@ -192,6 +220,15 @@ class FocusPeakingGlView @JvmOverloads constructor(
         if (nowActive && !wasActive) {
             resetHistory = true
         }
+        requestRenderFrame()
+    }
+
+    fun updateBokehParams(config: BokehConfig) {
+        bokehStyleId = config.style.id
+        bokehIntensity = config.intensity.coerceIn(0f, 1f)
+        bokehFocusRadius = config.focusRadius.coerceIn(0.12f, 0.55f)
+        bokehFocusX = config.focusX.coerceIn(0f, 1f)
+        bokehFocusY = config.focusY.coerceIn(0f, 1f)
         requestRenderFrame()
     }
 
@@ -290,6 +327,7 @@ class FocusPeakingGlView @JvmOverloads constructor(
         handler.post {
             if (!initEgl(outputSt)) {
                 Log.e(TAG, "Gagal menginisialisasi EGL14 untuk preview GPU.")
+                releaseEglOnGlThread()
                 return@post
             }
             if (!initGlResources(w, h)) {
@@ -343,8 +381,20 @@ class FocusPeakingGlView @JvmOverloads constructor(
         if (!EGL14.eglInitialize(display, version, 0, version, 1)) return false
         eglDisplay = display
 
-        val attribList = intArrayOf(
+        val es3Attribs = intArrayOf(
+            EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT,
             EGL14.EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT,
+            EGL14.EGL_RED_SIZE, 8,
+            EGL14.EGL_GREEN_SIZE, 8,
+            EGL14.EGL_BLUE_SIZE, 8,
+            EGL14.EGL_ALPHA_SIZE, 8,
+            EGL14.EGL_DEPTH_SIZE, 0,
+            EGL14.EGL_STENCIL_SIZE, 0,
+            EGL14.EGL_NONE
+        )
+        val es2Attribs = intArrayOf(
+            EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT,
+            EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
             EGL14.EGL_RED_SIZE, 8,
             EGL14.EGL_GREEN_SIZE, 8,
             EGL14.EGL_BLUE_SIZE, 8,
@@ -355,7 +405,9 @@ class FocusPeakingGlView @JvmOverloads constructor(
         )
         val configs = arrayOfNulls<EGLConfig>(1)
         val numConfigs = IntArray(1)
-        if (!EGL14.eglChooseConfig(display, attribList, 0, configs, 0, 1, numConfigs, 0) || numConfigs[0] == 0) {
+        val chosen = (EGL14.eglChooseConfig(display, es3Attribs, 0, configs, 0, 1, numConfigs, 0) && numConfigs[0] > 0) ||
+            (EGL14.eglChooseConfig(display, es2Attribs, 0, configs, 0, 1, numConfigs, 0) && numConfigs[0] > 0)
+        if (!chosen) {
             return false
         }
         val config = configs[0] ?: return false
@@ -390,6 +442,10 @@ class FocusPeakingGlView @JvmOverloads constructor(
             PreviewGlRenderer.FULLSCREEN_VERTEX_SHADER,
             PreviewGlRenderer.FRAGMENT_SHADER_COMPOSITE
         )
+        bokehProg = PreviewGlRenderer.linkProgram(
+            PreviewGlRenderer.FULLSCREEN_VERTEX_SHADER,
+            PreviewGlRenderer.FRAGMENT_SHADER_BOKEH
+        )
         if (passthroughProg == 0 || edgeProg == 0 || temporalProg == 0 || compositeProg == 0) {
             return false
         }
@@ -419,6 +475,22 @@ class FocusPeakingGlView @JvmOverloads constructor(
         cpCamUvMatLoc = GLES30.glGetUniformLocation(compositeProg, "uCamUvMatrix")
         cpPeakColorLoc = GLES30.glGetUniformLocation(compositeProg, "uPeakingColor")
         cpPeakOpacityLoc = GLES30.glGetUniformLocation(compositeProg, "uPeakingOpacity")
+
+        if (bokehProg != 0) {
+            bkCamTexLoc = GLES30.glGetUniformLocation(bokehProg, "uCameraTex")
+            bkGainTexLoc = GLES30.glGetUniformLocation(bokehProg, "uGainMapTex")
+            bkPeakTexLoc = GLES30.glGetUniformLocation(bokehProg, "uPeakingTex")
+            bkApplyGainLoc = GLES30.glGetUniformLocation(bokehProg, "uApplyGain")
+            bkCamUvMatLoc = GLES30.glGetUniformLocation(bokehProg, "uCamUvMatrix")
+            bkPeakColorLoc = GLES30.glGetUniformLocation(bokehProg, "uPeakingColor")
+            bkPeakOpacityLoc = GLES30.glGetUniformLocation(bokehProg, "uPeakingOpacity")
+            bkStyleLoc = GLES30.glGetUniformLocation(bokehProg, "uBokehStyle")
+            bkIntensityLoc = GLES30.glGetUniformLocation(bokehProg, "uBokehIntensity")
+            bkRadiusLoc = GLES30.glGetUniformLocation(bokehProg, "uBokehRadius")
+            bkCenterLoc = GLES30.glGetUniformLocation(bokehProg, "uBokehCenter")
+            bkAspectLoc = GLES30.glGetUniformLocation(bokehProg, "uViewAspect")
+            bkTexelStepLoc = GLES30.glGetUniformLocation(bokehProg, "uBokehTexelStep")
+        }
 
         // OES texture untuk input frame Camera2
         val texArr = IntArray(2)
@@ -589,9 +661,10 @@ class FocusPeakingGlView @JvmOverloads constructor(
 
         val applyGainInt = if (flatFieldEnabled && hasValidGainMap) 1 else 0
         val runPeaking = peakingEnabled && peakingOpacity > 0.005f && edgeFbo != 0
+        val runBokeh = bokehStyleId > 0 && bokehIntensity > 0.01f && bokehProg != 0
 
-        if (!runPeaking) {
-            // Saat OFF: lewati seluruh shader peaking (1 pass passthrough saja)
+        if (!runPeaking && !runBokeh) {
+            // Saat OFF: lewati shader peaking & bokeh (1 pass passthrough saja)
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
             GLES30.glViewport(0, 0, viewW, viewH)
             GLES30.glUseProgram(passthroughProg)
@@ -606,6 +679,14 @@ class FocusPeakingGlView @JvmOverloads constructor(
 
             GLES30.glUniform1i(ptApplyGainLoc, applyGainInt)
             GLES30.glUniformMatrix4fv(ptCamUvMatLoc, 1, false, camUvMatrix, 0)
+            drawQuad()
+        } else if (!runPeaking && runBokeh) {
+            // Bokeh optik real-time tanpa overhead shader focus peaking
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+            GLES30.glViewport(0, 0, viewW, viewH)
+            GLES30.glUseProgram(bokehProg)
+
+            bindBokehUniforms(applyGainInt, peakTexId = peakTexs[0], effectivePeakingOpacity = 0f)
             drawQuad()
         } else {
             // Garis proporsional konsisten ~1.15 dp di layar pada semua resolusi preview & ukuran layar
@@ -667,31 +748,67 @@ class FocusPeakingGlView @JvmOverloads constructor(
             peakPingIdx = nextIdx
             resetHistory = false
 
-            // Pass 3: Komposisi frame penuh + Flat Field + overlay Focus Peaking halus
+            // Pass 3: Komposisi frame penuh + Flat Field + (opsional Bokeh) + overlay Focus Peaking halus
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
             GLES30.glViewport(0, 0, viewW, viewH)
-            GLES30.glUseProgram(compositeProg)
+            if (runBokeh) {
+                GLES30.glUseProgram(bokehProg)
+                bindBokehUniforms(applyGainInt, peakTexId = peakTexs[nextIdx], effectivePeakingOpacity = peakingOpacity)
+            } else {
+                GLES30.glUseProgram(compositeProg)
 
-            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
-            GLES30.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, cameraOesTexId)
-            GLES30.glUniform1i(cpCamTexLoc, 0)
+                GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+                GLES30.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, cameraOesTexId)
+                GLES30.glUniform1i(cpCamTexLoc, 0)
 
-            GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, gainMapTexId)
-            GLES30.glUniform1i(cpGainTexLoc, 1)
+                GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, gainMapTexId)
+                GLES30.glUniform1i(cpGainTexLoc, 1)
 
-            GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, peakTexs[nextIdx])
-            GLES30.glUniform1i(cpPeakTexLoc, 2)
+                GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, peakTexs[nextIdx])
+                GLES30.glUniform1i(cpPeakTexLoc, 2)
 
-            GLES30.glUniform1i(cpApplyGainLoc, applyGainInt)
-            GLES30.glUniformMatrix4fv(cpCamUvMatLoc, 1, false, camUvMatrix, 0)
-            GLES30.glUniform3f(cpPeakColorLoc, peakingColorR, peakingColorG, peakingColorB)
-            GLES30.glUniform1f(cpPeakOpacityLoc, peakingOpacity)
+                GLES30.glUniform1i(cpApplyGainLoc, applyGainInt)
+                GLES30.glUniformMatrix4fv(cpCamUvMatLoc, 1, false, camUvMatrix, 0)
+                GLES30.glUniform3f(cpPeakColorLoc, peakingColorR, peakingColorG, peakingColorB)
+                GLES30.glUniform1f(cpPeakOpacityLoc, peakingOpacity)
+            }
             drawQuad()
         }
 
         EGL14.eglSwapBuffers(eglDisplay, eglSurface)
+    }
+
+    private fun bindBokehUniforms(applyGainInt: Int, peakTexId: Int, effectivePeakingOpacity: Float) {
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        GLES30.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, cameraOesTexId)
+        GLES30.glUniform1i(bkCamTexLoc, 0)
+
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, gainMapTexId)
+        GLES30.glUniform1i(bkGainTexLoc, 1)
+
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, peakTexId)
+        GLES30.glUniform1i(bkPeakTexLoc, 2)
+
+        GLES30.glUniform1i(bkApplyGainLoc, applyGainInt)
+        GLES30.glUniformMatrix4fv(bkCamUvMatLoc, 1, false, camUvMatrix, 0)
+        GLES30.glUniform3f(bkPeakColorLoc, peakingColorR, peakingColorG, peakingColorB)
+        GLES30.glUniform1f(bkPeakOpacityLoc, effectivePeakingOpacity)
+
+        val vw = viewW.toFloat().coerceAtLeast(1f)
+        val vh = viewH.toFloat().coerceAtLeast(1f)
+        val aspect = vw / vh
+        val baseRadiusUv = (minOf(vw, vh) * 0.022f).coerceIn(8f, 36f)
+        GLES30.glUniform1i(bkStyleLoc, bokehStyleId)
+        GLES30.glUniform1f(bkIntensityLoc, bokehIntensity)
+        GLES30.glUniform1f(bkRadiusLoc, bokehFocusRadius)
+        // Konversi Y dari koordinat touch (0=atas) ke UV OpenGL (0=bawah)
+        GLES30.glUniform2f(bkCenterLoc, bokehFocusX, 1f - bokehFocusY)
+        GLES30.glUniform1f(bkAspectLoc, aspect)
+        GLES30.glUniform2f(bkTexelStepLoc, baseRadiusUv / vw, baseRadiusUv / vh)
     }
 
     private fun drawQuad() {
@@ -733,6 +850,10 @@ class FocusPeakingGlView @JvmOverloads constructor(
                 GLES30.glDeleteProgram(compositeProg)
                 compositeProg = 0
             }
+            if (bokehProg != 0) {
+                GLES30.glDeleteProgram(bokehProg)
+                bokehProg = 0
+            }
             if (cameraOesTexId != 0) {
                 GLES30.glDeleteTextures(1, intArrayOf(cameraOesTexId), 0)
                 cameraOesTexId = 0
@@ -750,7 +871,8 @@ class FocusPeakingGlView @JvmOverloads constructor(
                 EGL14.eglDestroyContext(eglDisplay, eglContext)
                 eglContext = EGL14.EGL_NO_CONTEXT
             }
-            EGL14.eglTerminate(eglDisplay)
+            // Jangan panggil eglTerminate() pada EGL_DEFAULT_DISPLAY yang dipakai bersama HWUI/RenderThread.
+            EGL14.eglReleaseThread()
             eglDisplay = EGL14.EGL_NO_DISPLAY
         }
     }

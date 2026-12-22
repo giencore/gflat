@@ -258,6 +258,158 @@ void main() {
 }
 """
 
+    /**
+     * Pass Bokeh optik real-time (Creamy, Dreamy, Swirly, Bubble, Hexagon, Anamorphic)
+     * dengan integrasi Flat Field dan Focus Peaking opsional dalam satu pass GPU.
+     */
+    const val FRAGMENT_SHADER_BOKEH = """
+#version 300 es
+#extension GL_OES_EGL_image_external_essl3 : require
+precision mediump float;
+
+uniform samplerExternalOES uCameraTex;
+uniform sampler2D uGainMapTex;
+uniform sampler2D uPeakingTex;
+uniform int uApplyGain;
+uniform mat4 uCamUvMatrix;
+uniform vec3 uPeakingColor;
+uniform float uPeakingOpacity;
+
+uniform int uBokehStyle;       // 1=Creamy, 2=Dreamy, 3=Swirly, 4=Bubble, 5=Hexagon, 6=Anamorphic
+uniform float uBokehIntensity; // 0..1
+uniform float uBokehRadius;    // 0.12..0.55
+uniform vec2 uBokehCenter;     // 0..1 (koordinat layar vScreenUv)
+uniform float uViewAspect;     // viewW / viewH
+uniform vec2 uBokehTexelStep;  // skala radius dasar dalam ruang UV layar
+
+in vec2 vScreenUv;
+out vec4 fragColor;
+
+vec3 sampleCam(vec2 screenUv) {
+    vec2 camUv = (uCamUvMatrix * vec4(clamp(screenUv, 0.0, 1.0), 0.0, 1.0)).xy;
+    vec3 col = texture(uCameraTex, clamp(camUv, 0.0, 1.0)).rgb;
+    if (uApplyGain == 1) {
+        vec2 gainUv = vec2(screenUv.x, 1.0 - screenUv.y);
+        vec3 gain = texture(uGainMapTex, clamp(gainUv, 0.0, 1.0)).rgb;
+        col = clamp(col * gain, 0.0, 1.0);
+    }
+    return col;
+}
+
+float luma709(vec3 c) {
+    return dot(c, vec3(0.2126, 0.7152, 0.0722));
+}
+
+void main() {
+    vec3 sharp = sampleCam(vScreenUv);
+
+    vec2 delta = vScreenUv - uBokehCenter;
+    vec2 aspectDelta = vec2(delta.x * uViewAspect, delta.y);
+    float dist = length(aspectDelta);
+
+    float mask = smoothstep(uBokehRadius, min(uBokehRadius + 0.30, 0.95), dist);
+    bool isDreamy = (uBokehStyle == 2);
+    float effMask = isDreamy ? (mask * 0.85 + 0.15 * uBokehIntensity) : mask;
+
+    vec3 outColor = sharp;
+    if (effMask > 0.008 && uBokehIntensity > 0.01) {
+        float rad = (0.40 + uBokehIntensity * 1.15) * effMask;
+        vec2 baseStep = uBokehTexelStep * rad;
+
+        vec3 sumCol = sharp * (uBokehStyle == 4 ? 0.30 : (uBokehStyle == 2 ? 1.50 : 1.15));
+        float sumW = (uBokehStyle == 4 ? 0.30 : (uBokehStyle == 2 ? 1.50 : 1.15));
+
+        if (uBokehStyle == 4) {
+            // BUBBLE: cincin tepi terang (soap-bubble bokeh)
+            for (int i = 0; i < 16; i++) {
+                float a = float(i) * 0.39269908; // 2*PI/16
+                vec2 dir = vec2(cos(a), sin(a)) * 0.96;
+                vec3 sc = sampleCam(vScreenUv + dir * baseStep);
+                float lum = luma709(sc);
+                float hl = 1.0 + 3.8 * smoothstep(0.58, 0.96, lum) * lum;
+                float w = 1.35 * hl;
+                sumCol += sc * w;
+                sumW += w;
+            }
+            for (int i = 0; i < 8; i++) {
+                float a = float(i) * 0.78539816 + 0.39;
+                vec2 dir = vec2(cos(a), sin(a)) * 0.54;
+                vec3 sc = sampleCam(vScreenUv + dir * baseStep);
+                sumCol += sc * 0.42;
+                sumW += 0.42;
+            }
+        } else if (uBokehStyle == 5) {
+            // HEXAGON: 6-blade aperture klasik
+            for (int i = 0; i < 6; i++) {
+                float a0 = float(i) * 1.04719755;
+                float a1 = float(i + 1) * 1.04719755;
+                vec2 p0 = vec2(cos(a0), sin(a0));
+                vec2 p1 = vec2(cos(a1), sin(a1));
+                vec2 pm = (p0 + p1) * 0.5;
+                vec2 pi = p0 * 0.55;
+
+                vec3 c0 = sampleCam(vScreenUv + p0 * baseStep);
+                vec3 cm = sampleCam(vScreenUv + pm * baseStep);
+                vec3 ci = sampleCam(vScreenUv + pi * baseStep);
+
+                float w0 = 1.0 + 3.0 * smoothstep(0.60, 0.96, luma709(c0));
+                float wm = 1.0 + 2.8 * smoothstep(0.60, 0.96, luma709(cm));
+                float wi = 0.9 + 1.6 * smoothstep(0.60, 0.96, luma709(ci));
+
+                sumCol += c0 * w0 + cm * wm + ci * wi;
+                sumW += w0 + wm + wi;
+            }
+        } else {
+            // Golden-angle Vogel disk untuk Creamy, Dreamy, Swirly, dan Anamorphic
+            float swirlAngle = atan(delta.y, delta.x * max(uViewAspect, 0.001)) + 1.5707963;
+            float cs = cos(swirlAngle);
+            float sn = sin(swirlAngle);
+
+            for (int i = 1; i <= 20; i++) {
+                float fi = float(i);
+                float r = sqrt(fi / 20.0);
+                float a = fi * 2.3999632;
+                vec2 off = vec2(cos(a), sin(a)) * r;
+
+                if (uBokehStyle == 3) {
+                    // SWIRLY: regangkan tangensial & pipihkan radial di pinggir frame
+                    vec2 stretched = vec2(off.x * (1.0 + mask * 1.25), off.y * (0.45 + (1.0 - mask) * 0.42));
+                    off = vec2(stretched.x * cs - stretched.y * sn, stretched.x * sn + stretched.y * cs);
+                } else if (uBokehStyle == 6) {
+                    // ANAMORPHIC: elips horizontal sinematik
+                    off = vec2(off.x * 1.60, off.y * 0.58);
+                }
+
+                vec3 sc = sampleCam(vScreenUv + off * baseStep);
+                float lum = luma709(sc);
+                float hlBoost = (uBokehStyle == 2) ? 2.8 : ((uBokehStyle == 3 || uBokehStyle == 6) ? 2.4 : 1.5);
+                float baseW = (uBokehStyle == 1 || uBokehStyle == 2) ? (1.20 - r * 0.38) : 1.0;
+                float w = baseW * (1.0 + hlBoost * smoothstep(0.60, 0.96, lum) * lum);
+                sumCol += sc * w;
+                sumW += w;
+            }
+        }
+
+        vec3 blurred = sumCol / max(sumW, 0.0001);
+        if (isDreamy) {
+            float glowAmt = 0.28 * uBokehIntensity;
+            vec3 bloom = max(sharp, blurred) * (1.0 + vec3(0.14, 0.11, 0.09) * uBokehIntensity);
+            blurred = mix(blurred, clamp(bloom, 0.0, 1.0), glowAmt);
+        }
+
+        outColor = mix(sharp, blurred, isDreamy ? clamp(effMask, 0.0, 1.0) : mask);
+    }
+
+    if (uPeakingOpacity > 0.005) {
+        float peak = texture(uPeakingTex, vScreenUv).r;
+        float alpha = smoothstep(0.06, 0.68, peak) * clamp(uPeakingOpacity, 0.0, 1.0) * 0.92;
+        outColor = mix(outColor, uPeakingColor, alpha);
+    }
+
+    fragColor = vec4(outColor, 1.0);
+}
+"""
+
     fun uploadGainMapFloat(textureId: Int, grid: GainMapGrid): Boolean {
         return glHelper.uploadGainMapTexture(textureId, grid)
     }

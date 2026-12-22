@@ -359,10 +359,12 @@ object FlatFieldProcessor {
         flatFieldApplied: Boolean = false,
         watermarkLogo: Bitmap? = null,
         watermarkCacheKey: String? = null,
+        bokehConfig: BokehConfig? = null,
         timings: ProcessingTimings = ProcessingTimings()
     ): ByteArray {
         val effStrength = resolveDenoiseStrength(denoiseMode, denoiseStrength)
-        val needProcessing = cropToSquare || profile != null || effStrength > 0 || watermarkLogo != null
+        val bokehActive = bokehConfig?.isActive == true
+        val needProcessing = cropToSquare || profile != null || effStrength > 0 || watermarkLogo != null || bokehActive
         if (!needProcessing) {
             timings.bypassedEncode = true
             val tEnc = SystemClock.elapsedRealtime()
@@ -440,6 +442,11 @@ object FlatFieldProcessor {
                     working = mutableOut
                 }
                 working.setPixels(pixels, 0, w, 0, 0, w, h)
+            }
+
+            // 3b. Bokeh optik opsional (sesuai gaya & titik fokus preview GPU)
+            if (bokehActive && bokehConfig != null) {
+                BokehProcessor.applyBokehInPlace(working, bokehConfig)
             }
 
             // 4. Watermark (opsional) dengan cache bitmap logo yang sudah diskala

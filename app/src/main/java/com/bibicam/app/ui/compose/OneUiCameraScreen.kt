@@ -168,7 +168,7 @@ fun CameraScreen(
         isAnyPopupBarOpen,
         state.quickSettingsInteractionTick
     ) {
-        if (isAnyPopupBarOpen && !state.isFocusPeakingPanelOpen) {
+        if (isAnyPopupBarOpen && !state.isFocusPeakingPanelOpen && !state.isBokehPanelOpen) {
             delay(4000L)
             callbacks.onToggleQuickSettings(false)
         }
@@ -449,6 +449,37 @@ fun CameraScreen(
                     onManualOnlyChanged = callbacks.onFocusPeakingManualOnlyChanged
                 )
             }
+
+            // Panel mini Bokeh Optik (muncul saat mengetuk ikon Bokeh di top bar)
+            if (state.isBokehPanelOpen) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { callbacks.onToggleBokehPanel(false) }
+                )
+            }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = state.isBokehPanelOpen,
+                enter = fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+                    scaleIn(tween(240, easing = FastOutSlowInEasing), initialScale = 0.96f),
+                exit = fadeOut(tween(180, easing = FastOutSlowInEasing)) +
+                    scaleOut(tween(180, easing = FastOutSlowInEasing), targetScale = 0.96f),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(top = 62.dp, end = 14.dp)
+            ) {
+                BokehMiniPanel(
+                    state = state,
+                    onStyleSelected = callbacks.onBokehStyleSelected,
+                    onIntensityChange = callbacks.onBokehIntensityChange,
+                    onFocusRadiusChange = callbacks.onBokehFocusRadiusChange,
+                    onCenterReset = callbacks.onBokehCenterReset
+                )
+            }
         }
     }
 }
@@ -663,6 +694,20 @@ fun TopBar(
                             onLongClick = {
                                 callbacks.onQuickSettingsInteract()
                                 callbacks.onToggleFocusPeakingPanel(!state.isFocusPeakingPanelOpen)
+                            }
+                        )
+
+                        // 5b. Bokeh Optik (Creamy, Dreamy, Swirly, Bubble, Hexagon, Anamorphic)
+                        val bokehOn = !state.bokehStyle.equals("OFF", ignoreCase = true)
+                        TopBarIconButton(
+                            icon = OneUiIcons.BokehIcon,
+                            contentDescription = "Bokeh Optik",
+                            tint = if (bokehOn || state.isBokehPanelOpen) OneUiYellow else Color.White,
+                            sizeDp = 34.dp,
+                            iconSizeDp = 19.dp,
+                            onClick = {
+                                callbacks.onQuickSettingsInteract()
+                                callbacks.onToggleBokehPanel(!state.isBokehPanelOpen)
                             }
                         )
 
@@ -1108,6 +1153,15 @@ private fun PreviewArea(
                 drawLine(lineColor, Offset(0f, y1), Offset(size.width, y1), strokePx)
                 drawLine(lineColor, Offset(0f, y2), Offset(size.width, y2), strokePx)
             }
+        }
+
+        // Cincin panduan area tajam bokeh (hanya tampil saat panel Bokeh dibuka & aktif)
+        if (state.isBokehPanelOpen && !state.bokehStyle.equals("OFF", ignoreCase = true)) {
+            BokehFocusGuideOverlay(
+                focusX = state.bokehFocusX,
+                focusY = state.bokehFocusY,
+                focusRadius = state.bokehFocusRadius
+            )
         }
 
         // Reticle Fokus & Kunci AE/AF + Slider Kecerahan (Ikon Matahari)

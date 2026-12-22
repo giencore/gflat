@@ -1,5 +1,5 @@
 {
-  "name": "BibiCam",
+  "name": "GFlat Project",
   "description": "Native Android Camera2 app with real-time OpenGL ES flat-field calibration, manual Pro controls, focus peaking, XMP/CUBE preset imports, and an integrated media viewer.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
